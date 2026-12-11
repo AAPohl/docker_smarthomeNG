@@ -15,8 +15,8 @@ RUN set -eux; apt-get update; apt-get install -y --no-install-recommends \
   rm -rf /var/lib/apt/lists/*
 
 # prepare clone
-ARG SHNG_VER_CORE="v1.12.2" \
-    SHNG_VER_PLGN="v1.12.2" \
+ARG SHNG_VER_CORE="v2.0.0" \
+    SHNG_VER_PLGN="v2.0.0" \
     PLGN_DEL="gpio"
 
 # clone smarthomeNG from Git

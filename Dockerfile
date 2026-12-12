@@ -113,16 +113,18 @@ RUN set -eux; \
   PATH_CONF="/mnt/conf"; \
   PATH_DATA="/mnt/data"; \
   PATH_HTML="/mnt/html"; \
-  DIRS_CONF="etc items logics scenes functions structs"; \
+  DIRS_CONF="etc"; \
+  DIRS_USER_CONF="items logics scenes functions structs"; \
   DIRS_DATA="backup restore cache db log"; \
   chmod go+rws $PATH_SHNG/requirements; \
+  for i in $DIRS_USER_CONF; do \
+    mkdir -p "$PATH_SHNG/etc/$i"; \
+    chmod go+rw "$PATH_SHNG/etc/$i"; \
+  done; \
 # prepare conf
   mkdir -p $PATH_CONF; \
   for i in $DIRS_CONF; do \
-    if [ ! -d $PATH_SHNG/$i ]; then \
-      mkdir -p $PATH_SHNG/$i; \
-      chmod go+rw $PATH_SHNG/$i; \
-    fi; \
+    mkdir -p $PATH_SHNG/$i; \
     cp -vlr $PATH_SHNG/$i $PATH_CONF; \
     touch $PATH_CONF/$i/.not_mounted; \
   done; \

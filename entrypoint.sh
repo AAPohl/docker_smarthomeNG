@@ -6,7 +6,8 @@ PATH_SHNG=/usr/local/smarthome
 PATH_CONF=/mnt/conf
 PATH_DATA=/mnt/data
 PATH_HTML=/mnt/html
-DIRS_CONF="etc items logics scenes functions structs"
+DIRS_CONF="etc"
+DIRS_USER_CONF="items logics scenes functions structs"
 DIRS_DATA="backup restore cache db log"
 USER_SHNG="smarthome:smarthome"
 USER_WWW="smarthome:www-data"
@@ -23,6 +24,21 @@ _print "Prepare Volumes"
 # prepare config
 SHNG_ARG="--config_dir $PATH_CONF $SHNG_ARG"
 mkdir -p "$PATH_CONF"
+mkdir -p "$PATH_CONF/etc"
+
+for i in $DIRS_USER_CONF; do
+  if [ -d "$PATH_CONF/$i" ]; then
+    if [ -e "$PATH_CONF/etc/$i" ]; then
+      _print "ERR: Both $PATH_CONF/$i and $PATH_CONF/etc/$i exist; resolve the conflict before starting."
+      exit 1
+    fi
+    if ! mv "$PATH_CONF/$i" "$PATH_CONF/etc/$i"; then
+      _print "ERR: Could not migrate $PATH_CONF/$i to $PATH_CONF/etc/$i."
+      exit 1
+    fi
+    _print "Migrated $i directory to $PATH_CONF/etc/$i"
+  fi
+done
 
 for i in $DIRS_CONF; do
   if [ -f "$PATH_CONF/$i/.not_mounted" ]; then

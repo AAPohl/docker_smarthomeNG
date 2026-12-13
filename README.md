@@ -68,6 +68,12 @@ Don't forget to adjust the driver settings in SmartVISU.
 | WWW_GID            | add www group ID to user smarthome (also for smartvisu group)       |
 | ADD_GID            | add group ID to user smarthome (for example to allow USB access)    |
 
+## SmartHomeNG 2.0 Configuration Migration
+
+On startup, the container moves existing `items`, `logics`, `scenes`, `functions`, and `structs` directories from
+`/mnt/conf` into `/mnt/conf/etc/`, as expected by SmartHomeNG 2.0. If both an old directory and its new location
+already exist, startup stops; resolve the files manually before restarting.
+
 ## Links
 
 - [SmarthomeNG](https://www.smarthomeng.de/) ([Support Forum](https://knx-user-forum.de/forum/supportforen/smarthome-py)), [SmartVISU](https://www.smartvisu.de/) ([Support Forum](https://knx-user-forum.de/forum/supportforen/smartvisu))

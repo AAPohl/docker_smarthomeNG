@@ -15,7 +15,7 @@ RUN set -eux; apt-get update; apt-get install -y --no-install-recommends \
   rm -rf /var/lib/apt/lists/*
 
 # prepare clone
-ARG SHNG_VER_CORE="v2.0.1" \
+ARG SHNG_VER_CORE="v2.0.0" \
     SHNG_VER_PLGN="v2.0.1" \
     PLGN_DEL="gpio"
 

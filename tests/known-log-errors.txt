@@ -1,0 +1,5 @@
+# known-log-errors.txt - log lines tests/smoke.sh accepts although they match its error pattern
+#
+# One extended regular expression (grep -E) per line, matched against the log line.
+# Add a comment with the reason and, if possible, a link to the upstream issue.
+# Keep this list short: every entry may hide a real problem.

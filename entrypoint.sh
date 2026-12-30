@@ -1,7 +1,6 @@
 #!/bin/bash
 # entrypoint.sh - prepare docker environment for smarthome.py
 
-SHNG_ARG="$@"
 PATH_SHNG=/usr/local/smarthome
 PATH_CONF=/mnt/conf
 PATH_DATA=/mnt/data
@@ -12,7 +11,7 @@ DIRS_DATA="backup restore cache db log"
 USER_SHNG="smarthome:smarthome"
 USER_WWW="smarthome:www-data"
 
-_print() { echo -e "\033[1;33mSHNG-PREPAIR:\033[0m $@"; }
+_print() { echo -e "\033[1;33mSHNG-PREPAIR:\033[0m $*"; }
 
 if [ "${EUID:-$(id -u)}" != "0" ]; then
   _print "WARN: Start this Container as root to achieve full feature set."
@@ -22,7 +21,6 @@ fi
 _print "Prepare Volumes"
 
 # prepare config
-SHNG_ARG="--config_dir $PATH_CONF $SHNG_ARG"
 mkdir -p "$PATH_CONF"
 mkdir -p "$PATH_CONF/etc"
 
@@ -151,7 +149,7 @@ fi
 # start SmartHomeNG
 cd "$PATH_SHNG"
 if [ "$USER_SHNG" ]; then
-  exec gosu "$USER_SHNG" bash -c "/shng_wrapper.sh $SHNG_ARG"
+  exec gosu "$USER_SHNG" /shng_wrapper.sh --config_dir "$PATH_CONF" "$@"
 else
-  exec bash -c "/shng_wrapper.sh $SHNG_ARG"
+  exec /shng_wrapper.sh --config_dir "$PATH_CONF" "$@"
 fi

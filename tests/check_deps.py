@@ -29,14 +29,20 @@ def check_pip():
     return result.returncode == 0
 
 
+def is_elf(path):
+    """shared object or executable binary, e.g. bluepy-helper"""
+    if not path.is_file() or not (re.search(r'\.so(\.\d+)*$', path.name) or os.access(path, os.X_OK)):
+        return False
+    with path.open('rb') as file:
+        return file.read(4) == b'\x7fELF'
+
+
 def check_shared_libraries():
     section('shared libraries (ldd)')
     site_dirs = {Path(sysconfig.get_paths()[key]) for key in ('purelib', 'platlib')}
-    missing = {}  # library -> [extension modules needing it]
+    missing = {}  # library -> [binaries needing it]
     for site_dir in sorted(site_dirs):
-        for path in site_dir.rglob('*'):
-            if not re.search(r'\.so(\.\d+)*$', path.name) or not path.is_file():
-                continue
+        for path in filter(is_elf, site_dir.rglob('*')):
             ldd = subprocess.run(['ldd', str(path)], capture_output=True, text=True)
             for line in ldd.stdout.splitlines():
                 if 'not found' in line:

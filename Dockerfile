@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 ### dockerfile for smarthomNG flavor "full"
 
 ### select python base image ####################################################
@@ -11,13 +12,16 @@ FROM python-base AS stage1
 
 # install git
 RUN set -eux; apt-get update; apt-get install -y --no-install-recommends \
-    ca-certificates git gcc python3-dev; \
+    ca-certificates git; \
   rm -rf /var/lib/apt/lists/*
 
 # prepare clone
+# PLGN_DEL: plugins removed completely, because they can't work inside a container
+#   gpio, rcs1000n: need Raspberry Pi hardware
+#   githubplugin:   installs plugins into the image, they are lost when the container is recreated
 ARG SHNG_VER_CORE="v2.0.0" \
     SHNG_VER_PLGN="v2.0.1" \
-    PLGN_DEL="gpio"
+    PLGN_DEL="gpio githubplugin rcs1000n"
 
 # clone smarthomeNG from Git
 WORKDIR /usr/local/smarthome
@@ -75,20 +79,18 @@ RUN set -eux; \
 # install/update/build requirements
 RUN set -eux; \
   apt-get update; apt-get install -y --no-install-recommends \
-    automake \
     build-essential \
     libglib2.0-dev \
     librrd-dev \
-    libtool \
     libxml2-dev \
     libxslt1-dev \
     zlib1g-dev \
     libudev-dev \
-    pkg-config \
-    python3-dev; \
+    pkg-config; \
   rm -rf /var/lib/apt/lists/*; \
   # install python requirements
-  python -m pip install --no-cache-dir -r requirements.txt
+  # setuptools: imported by miflora at runtime, python images >= 3.12 no longer ship it
+  python -m pip install --no-cache-dir -r /requirements.txt setuptools
 
 ### Final Stage ##################################################################
 FROM python-base
@@ -103,9 +105,13 @@ RUN set -eux; \
 # install needed tools
   apt-get update; apt-get install -y --no-install-recommends \
     gosu \
-    openzwave \
     procps \
-    unzip; \
+    unzip \
+    # runtime libraries of compiled python packages (checked by tests/deps.sh)
+    libmagic1t64 \
+    librrd8t64 \
+    libxml2 \
+    libxslt1.1; \
   rm -rf /var/lib/apt/lists/*; \
   #python -m pip install --no-cache-dir --upgrade pip; \
 # prepare volumes
@@ -149,7 +155,6 @@ RUN set -eux; \
 EXPOSE 2323 2424 8383
 
 # and finalize
-#COPY ./entrypoint.sh ./shng_wrapper.sh /
-COPY * /
+COPY --chmod=0755 entrypoint.sh shng_wrapper.sh /
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["--foreground"]

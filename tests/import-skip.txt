@@ -3,3 +3,5 @@
 # One top-level module name per line, followed by a comment with the reason.
 # Only for modules that cannot be imported inside a container by design
 # (e.g. they need special hardware), not to hide broken dependencies.
+
+oauth_hook  # requests-oauth: Python 2 only. withings-api (plugin withings_health) declares it, but imports requests_oauthlib instead

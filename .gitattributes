@@ -1,0 +1,3 @@
+# shell scripts must keep LF line endings, also in a Windows checkout
+# (bash inside the container and Git Bash fail on CRLF)
+*.sh text eol=lf

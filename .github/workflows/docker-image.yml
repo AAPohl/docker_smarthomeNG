@@ -32,8 +32,6 @@ jobs:
         run: tests/smoke.sh "$IMAGE"
 
       - name: Dependency check
-        # known to fail until the runtime libraries are fixed (plan step 1.2)
-        continue-on-error: true
         run: tests/deps.sh "$IMAGE"
 
       - name: Image report

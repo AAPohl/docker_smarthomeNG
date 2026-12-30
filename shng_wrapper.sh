@@ -1,9 +1,8 @@
 #!/bin/bash
 #shng_wrapper.sh for smarthome.py in docker container
-set -r
 
-_print() { echo -e "\033[1;33mSHNG-WRAPPER:\033[0m $@"; }
-_start() { python3 bin/smarthome.py $@; }
+_print() { echo -e "\033[1;33mSHNG-WRAPPER:\033[0m $*"; }
+_start() { python3 bin/smarthome.py "$@"; }
 _stop() {
   _print TERM SmarthomeNG...
   pkill -P $$
@@ -58,9 +57,9 @@ while :; do
   fi
   
   #_print Start SmarthomeNG with \"$@\" as user \"`whoami`\".
-  _print Start SmarthomeNG with \"$@\" as user \"`id`\".
+  _print Start SmarthomeNG with \"$*\" as user \"`id`\".
   ((START_CNT++))
-  _start $@
+  _start "$@"
   SHNG_RC=$?
   _print SmarthomeNG return code: \"$SHNG_RC\"
   case "$SHNG_RC" in

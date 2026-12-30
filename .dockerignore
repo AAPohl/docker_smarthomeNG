@@ -1,0 +1,4 @@
+# allowlist: the build context contains only what the Dockerfile copies
+*
+!entrypoint.sh
+!shng_wrapper.sh

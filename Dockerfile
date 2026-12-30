@@ -96,8 +96,8 @@ FROM base AS runtime
 
 # runtime tools and libraries, before the application layers so they stay cached on updates
 RUN set -eux; \
-  # add user smarthome:smarthome respectively 1000:1000
-  adduser --disabled-password --gecos "" smarthome; \
+  # user smarthome:smarthome 1000:1000, entrypoint.sh can change the IDs (PUID, PGID)
+  useradd --create-home --uid 1000 --user-group --shell /bin/bash smarthome; \
   apt-get update; \
   apt-get install -y --no-install-recommends \
     gosu \
@@ -113,43 +113,19 @@ RUN set -eux; \
 COPY --from=builder /install /usr/local
 COPY --from=source /usr/local/smarthome /usr/local/smarthome
 
+# Volumes (see entrypoint.sh):
+#   /mnt/conf  --config_dir     /mnt/data  --var_dir     /mnt/html  smartVISU
+#   .not_mounted: hidden by a mounted volume - if visible, the entrypoint warns that data is not permanent
+#   var -> /mnt/data: for plugins writing to <base>/var instead of using --var_dir (e.g. ical)
+#   /var/www/html -> /mnt/html: default smartvisu_dir of the smartvisu plugin
+#   requirements: SmartHomeNG writes requirement files there at startup
+#   world writable: the container may also run as any user (docker run --user)
 RUN set -eux; \
-# prepare volumes
-  PATH_SHNG="/usr/local/smarthome"; \
-  PATH_CONF="/mnt/conf"; \
-  PATH_DATA="/mnt/data"; \
-  PATH_HTML="/mnt/html"; \
-  DIRS_CONF="etc"; \
-  DIRS_USER_CONF="items logics scenes functions structs"; \
-  DIRS_DATA="backup restore cache db log"; \
-  chmod go+rws $PATH_SHNG/requirements; \
-  for i in $DIRS_USER_CONF; do \
-    mkdir -p "$PATH_SHNG/etc/$i"; \
-    chmod go+rw "$PATH_SHNG/etc/$i"; \
-  done; \
-# prepare conf
-  mkdir -p $PATH_CONF; \
-  for i in $DIRS_CONF; do \
-    mkdir -p $PATH_SHNG/$i; \
-    cp -vlr $PATH_SHNG/$i $PATH_CONF; \
-    touch $PATH_CONF/$i/.not_mounted; \
-  done; \
-  chmod go+rw $PATH_CONF/etc; \
-# prepare data
-  mkdir -p $PATH_SHNG/var/run; \
-  chmod go+rw $PATH_SHNG/var; \
-  chmod go+rw $PATH_SHNG/var/run; \
-  for i in $DIRS_DATA; do \
-    mkdir -p $PATH_DATA/$i; \
-    ln -vs $PATH_DATA/$i $PATH_SHNG/var/$i; \
-    touch $PATH_DATA/$i/.not_mounted; \
-  done; \
-  chmod go+rw $PATH_DATA/log; \
-  # fix for wrong log path
-  ln -vs $PATH_DATA/log $PATH_SHNG/log; \
-# prepare smartvisu
-  mkdir -p $PATH_HTML /var/www; \
-  ln -vsf $PATH_HTML /var/www/html;
+  mkdir -p /mnt/conf /mnt/data /mnt/html /var/www; \
+  touch /mnt/conf/.not_mounted /mnt/data/.not_mounted; \
+  chmod 0777 /mnt/conf /mnt/data /usr/local/smarthome/requirements; \
+  ln -s /mnt/data /usr/local/smarthome/var; \
+  ln -s /mnt/html /var/www/html
 
 # expose ports for cli, websocket, admin interface
 EXPOSE 2323 2424 8383

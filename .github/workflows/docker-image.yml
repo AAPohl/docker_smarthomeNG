@@ -31,6 +31,12 @@ jobs:
         timeout-minutes: 5
         run: tests/smoke.sh "$IMAGE"
 
+      - name: Smoke test without root
+        timeout-minutes: 5
+        env:
+          DOCKER_RUN_ARGS: --user 1000:1000
+        run: tests/smoke.sh "$IMAGE"
+
       - name: Dependency check
         run: tests/deps.sh "$IMAGE"
 

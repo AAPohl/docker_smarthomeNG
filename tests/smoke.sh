@@ -2,15 +2,17 @@
 # smoke.sh - start the image with empty volumes and check that SmartHomeNG comes up cleanly
 #
 # Usage: tests/smoke.sh <image>
-# Env:   TIMEOUT    seconds to wait for the startup (default 180)
-#        SMARTVISU  1 = clone smartVISU into the html volume (default 1)
-#        KEEP       1 = keep container and volumes for debugging (default 0)
+# Env:   TIMEOUT          seconds to wait for the startup (default 180)
+#        SMARTVISU        1 = clone smartVISU into the html volume (default 1)
+#        KEEP             1 = keep container and volumes for debugging (default 0)
+#        DOCKER_RUN_ARGS  additional arguments for docker run, e.g. "--user 1000:1000"
 set -euo pipefail
 
 IMAGE="${1:?usage: $0 <image>}"
 TIMEOUT="${TIMEOUT:-180}"
 SMARTVISU="${SMARTVISU:-1}"
 KEEP="${KEEP:-0}"
+read -ra RUN_ARGS <<< "${DOCKER_RUN_ARGS:-}"
 
 TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORK_DIR="$(mktemp -d)"
@@ -53,11 +55,14 @@ if [ "$SMARTVISU" = "1" ]; then
   _print "Clone smartVISU"
   git clone --quiet --depth 1 https://github.com/Martin-Gleiss/smartvisu.git "$WORK_DIR/html/smartvisu"
 fi
+# writable for any container user: without root (DOCKER_RUN_ARGS="--user ...") the entrypoint does no chown
+chmod -R a+rwX "$WORK_DIR/mnt" "$WORK_DIR/html"
 
-_print "Start $IMAGE"
+_print "Start $IMAGE ${RUN_ARGS[*]}"
 docker run -d --name "$NAME" \
   -v "$WORK_DIR/mnt:/mnt" \
   -v "$WORK_DIR/html:/mnt/html" \
+  "${RUN_ARGS[@]}" \
   "$IMAGE" > /dev/null
 
 # --- wait for initialization ---------------------------------------------------
@@ -76,6 +81,13 @@ until grep -qF "$INIT_DONE" "$LOG" 2>/dev/null; do
 done
 _print "Initialization finished after ${SECONDS}s"
 _show_logs
+
+# --- volume layout -------------------------------------------------------------
+# SmartHomeNG creates the config structure itself (config_etc), the log proves --var_dir
+_print "Check volume layout"
+for path in etc/items etc/logics etc/scenes etc/functions etc/structs etc/logging.yaml; do
+  [ -e "$WORK_DIR/mnt/conf/$path" ] || _fail "/mnt/conf/$path missing"
+done
 
 # --- admin interface -----------------------------------------------------------
 # any HTTP answer below 500 means the web server is up (the admin may require a login)

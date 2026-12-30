@@ -1,14 +1,18 @@
 #!/bin/bash
 # smoke.sh - start the image with empty volumes and check that SmartHomeNG comes up cleanly
 #
-# Usage: tests/smoke.sh <image>
+# Usage: tests/smoke.sh <image> [<scenario>]
+#        scenario: directory like tests/scenarios/my-plugins with
+#          etc/                  copied to /mnt/conf/etc, every section of etc/plugin.yaml must be initialized
+#          known-log-errors.txt  additional accepted log lines
 # Env:   TIMEOUT          seconds to wait for the startup (default 180)
 #        SMARTVISU        1 = clone smartVISU into the html volume (default 1)
 #        KEEP             1 = keep container and volumes for debugging (default 0)
 #        DOCKER_RUN_ARGS  additional arguments for docker run, e.g. "--user 1000:1000"
 set -euo pipefail
 
-IMAGE="${1:?usage: $0 <image>}"
+IMAGE="${1:?usage: $0 <image> [<scenario>]}"
+SCENARIO="${2:-}"
 TIMEOUT="${TIMEOUT:-180}"
 SMARTVISU="${SMARTVISU:-1}"
 KEEP="${KEEP:-0}"
@@ -55,6 +59,21 @@ if [ "$SMARTVISU" = "1" ]; then
   _print "Clone smartVISU"
   git clone --quiet --depth 1 https://github.com/Martin-Gleiss/smartvisu.git "$WORK_DIR/html/smartvisu"
 fi
+if [ "$SCENARIO" ]; then
+  _print "Use scenario $SCENARIO"
+  mkdir -p "$WORK_DIR/mnt/conf"
+  cp -r "$SCENARIO/etc" "$WORK_DIR/mnt/conf/"
+  # default logging, plus the INFO message "Initialized plugin ..." checked below
+  docker run --rm -i --user "$(id -u):$(id -g)" -v "$WORK_DIR/mnt/conf/etc:/out" --entrypoint python3 "$IMAGE" - <<'EOF'
+from ruamel.yaml import YAML
+yaml = YAML()
+with open('/usr/local/smarthome/templates/logging.yaml.default') as file:
+    conf = yaml.load(file)
+conf['loggers']['lib.plugin'] = {'level': 'INFO'}
+with open('/out/logging.yaml', 'w') as file:
+    yaml.dump(conf, file)
+EOF
+fi
 # writable for any container user: without root (DOCKER_RUN_ARGS="--user ...") the entrypoint does no chown
 chmod -R a+rwX "$WORK_DIR/mnt" "$WORK_DIR/html"
 
@@ -89,6 +108,19 @@ for path in etc/items etc/logics etc/scenes etc/functions etc/structs etc/loggin
   [ -e "$WORK_DIR/mnt/conf/$path" ] || _fail "/mnt/conf/$path missing"
 done
 
+# --- plugins of the scenario ---------------------------------------------------
+if [ "$SCENARIO" ]; then
+  _print "Check plugins"
+  for section in $(grep -oE '^[A-Za-z0-9_]+:' "$SCENARIO/etc/plugin.yaml" | tr -d :); do
+    if grep -qE "Initialized plugin '[^']+' (instance '[^']*' )?from section '$section'" "$LOG"; then
+      echo "  $section: initialized"
+    else
+      grep -F "$section" "$LOG" || true
+      _fail "plugin section '$section' not initialized"
+    fi
+  done
+fi
+
 # --- admin interface -----------------------------------------------------------
 # any HTTP answer below 500 means the web server is up (the admin may require a login)
 _print "Check admin interface"
@@ -113,13 +145,13 @@ EOF
 # --- errors in log -------------------------------------------------------------
 _print "Check log for errors"
 ERRORS="$(grep -E -- "$ERROR_PATTERN" "$LOG" || true)"
-ALLOWED="$(grep -vE '^[[:space:]]*(#|$)' "$TESTS_DIR/known-log-errors.txt" || true)"
+ALLOWED="$(cat "$TESTS_DIR/known-log-errors.txt" ${SCENARIO:+"$SCENARIO/known-log-errors.txt"}   | grep -vE '^[[:space:]]*(#|$)' || true)"
 if [ -n "$ERRORS" ] && [ -n "$ALLOWED" ]; then
   ERRORS="$(grep -vE -f <(echo "$ALLOWED") <<< "$ERRORS" || true)"
 fi
 if [ -n "$ERRORS" ]; then
   echo "$ERRORS"
-  _fail "errors in smarthome-details.log (accept known ones in tests/known-log-errors.txt)"
+  _fail "errors in smarthome-details.log (accept known ones in tests/known-log-errors.txt or the scenario)"
 fi
 
 _print "OK"

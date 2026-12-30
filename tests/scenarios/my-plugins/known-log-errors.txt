@@ -1,0 +1,4 @@
+# known-log-errors.txt - additional log lines accepted in this scenario, see tests/known-log-errors.txt
+#
+# Expected here: connection errors, because the external systems of the plugins don't exist in the test.
+# Errors while loading a plugin must not be listed here.

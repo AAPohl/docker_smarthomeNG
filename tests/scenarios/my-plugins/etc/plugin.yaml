@@ -1,0 +1,42 @@
+# Plugins of a real installation with a minimal configuration.
+#
+# tests/smoke.sh checks that every section of this file is initialized ("Initialized plugin ... from section ...").
+# To test another plugin, add a section here.
+#
+# External systems (KNX gateway, CCU, MQTT broker, Modbus device, SMTP server) don't exist in the test,
+# so all hosts point to 127.0.0.1. The resulting connection errors are accepted in ../known-log-errors.txt.
+
+database:
+    plugin_name: database
+    driver: sqlite3
+    connect:
+    -   database:./var/db/smarthomeng.db
+    -   check_same_thread:0
+
+uzsu:
+    plugin_name: uzsu
+
+homematic:
+    plugin_name: homematic
+    host: 127.0.0.1
+
+knx:
+    plugin_name: knx
+    host: 127.0.0.1
+
+# needs the mqtt module, see module.yaml
+mqtt:
+    plugin_name: mqtt
+
+smartvisu:
+    plugin_name: smartvisu
+    smartvisu_dir: /var/www/html/smartvisu
+
+modbus_tcp:
+    plugin_name: modbus_tcp
+    host: 127.0.0.1
+    port: 502
+
+mailsend:
+    plugin_name: mailsend
+    host: 127.0.0.1

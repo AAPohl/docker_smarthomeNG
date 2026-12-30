@@ -1,0 +1,14 @@
+# modules of templates/module.yaml.default plus mqtt, which the mqtt plugin needs
+
+http:
+    module_name: http
+    starturl: admin
+
+admin:
+    module_name: admin
+
+websocket:
+    module_name: websocket
+
+mqtt:
+    module_name: mqtt

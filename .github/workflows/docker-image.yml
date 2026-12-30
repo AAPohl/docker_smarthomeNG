@@ -37,6 +37,10 @@ jobs:
           DOCKER_RUN_ARGS: --user 1000:1000
         run: tests/smoke.sh "$IMAGE"
 
+      - name: Smoke test with my plugins
+        timeout-minutes: 5
+        run: tests/smoke.sh "$IMAGE" tests/scenarios/my-plugins
+
       - name: Dependency check
         run: tests/deps.sh "$IMAGE"
 

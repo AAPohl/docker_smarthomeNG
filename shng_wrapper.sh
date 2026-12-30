@@ -55,8 +55,7 @@ while :; do
     _print Something went wrong?! 10 restarts within 10 minutes. Bye bye!
     exit 1
   fi
-  
-  #_print Start SmarthomeNG with \"$@\" as user \"`whoami`\".
+
   _print Start SmarthomeNG with \"$*\" as user \"`id`\".
   ((START_CNT++))
   _start "$@"

@@ -1,8 +1,25 @@
 # syntax=docker/dockerfile:1
-### dockerfile for smarthomNG flavor "full"
+### Dockerfile for SmartHomeNG with all plugins
+
+### Versions - change them here and only here ####################################
+# Debian release of the python image, fixed so apt package names don't change unnoticed
+ARG PYTHON_VERSION="3.14"
+ARG DEBIAN_RELEASE="trixie"
+# tags (or branches) of github.com/smarthomeNG/smarthome and github.com/smarthomeNG/plugins,
+# checked by tests/verify-versions.sh before the build
+ARG SHNG_VER_CORE="v2.0.0"
+ARG SHNG_VER_PLGN="v2.0.1"
+
+### Plugin selection #############################################################
+# PLGN_DEL: plugins removed completely, because they can't work inside a container
+#   gpio, rcs1000n: need Raspberry Pi hardware
+#   githubplugin:   installs plugins into the image, they are lost when the container is recreated
+ARG PLGN_DEL="gpio githubplugin rcs1000n"
+# PLGN_CONFLICT: plugins stay in the image, but their Python requirements are not installed
+ARG PLGN_CONFLICT=""
 
 ### select python base image ####################################################
-FROM python:3.14-slim AS python-base
+FROM python:${PYTHON_VERSION}-slim-${DEBIAN_RELEASE} AS python-base
 
 ENV LANG=C.UTF-8
 ENV LC_ALL=C.UTF-8
@@ -15,13 +32,7 @@ RUN set -eux; apt-get update; apt-get install -y --no-install-recommends \
     ca-certificates git; \
   rm -rf /var/lib/apt/lists/*
 
-# prepare clone
-# PLGN_DEL: plugins removed completely, because they can't work inside a container
-#   gpio, rcs1000n: need Raspberry Pi hardware
-#   githubplugin:   installs plugins into the image, they are lost when the container is recreated
-ARG SHNG_VER_CORE="v2.0.0" \
-    SHNG_VER_PLGN="v2.0.1" \
-    PLGN_DEL="gpio githubplugin rcs1000n"
+ARG SHNG_VER_CORE SHNG_VER_PLGN PLGN_DEL
 
 # clone smarthomeNG from Git
 WORKDIR /usr/local/smarthome
@@ -45,7 +56,7 @@ RUN set -eux; \
 ### Build Stage 2 - determine requirements for SmartHomeNG ######################
 FROM stage1 AS stage2
 
-ARG PLGN_CONFLICT=""
+ARG PLGN_CONFLICT
 
 RUN adduser --disabled-password --gecos "" smarthome && \
     chown -R smarthome:smarthome /usr/local/smarthome
@@ -113,7 +124,6 @@ RUN set -eux; \
     libxml2 \
     libxslt1.1; \
   rm -rf /var/lib/apt/lists/*; \
-  #python -m pip install --no-cache-dir --upgrade pip; \
 # prepare volumes
   PATH_SHNG="/usr/local/smarthome"; \
   PATH_CONF="/mnt/conf"; \

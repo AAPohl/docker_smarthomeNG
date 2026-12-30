@@ -85,10 +85,6 @@ fi
 
 # prepare smartvisu
 mkdir -p "$PATH_HTML"
-if [ -f /usr/local/smartvisu.tgz ] && [ ! -f "$PATH_HTML/smartvisu/index.php" ]; then
-  _print "INFO: Copy smartvisu into place..."
-  tar -xzf /usr/local/smartvisu.tgz -C "$PATH_HTML"
-fi
 
 if [ "$USER_SHNG" ]; then
   # adjust GID, UID, ...

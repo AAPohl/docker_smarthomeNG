@@ -6,6 +6,7 @@
 set -euo pipefail
 
 IMAGE="${1:?usage: $0 <image>}"
+TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # output of a shell command inside the image as code block
 _run() { # <title> <command>
@@ -51,3 +52,7 @@ _du "Plugins (top 20)" "/usr/local/smarthome/plugins/*"
 _run "Plugins: old versions (_pv_*) and __pycache__" \
   "printf 'old plugin versions: '; du -sch /usr/local/smarthome/plugins/*/_pv_* 2>/dev/null | tail -n1;
    printf '__pycache__ total:   '; find / -xdev -name __pycache__ -type d -prune -exec du -sb {} + | awk '{ s += \$1 } END { printf \"%.0fM\n\", s / 1e6 }'"
+echo
+echo "### Cost per plugin (Python packages)"
+echo
+docker run --rm -i --entrypoint python3 "$IMAGE" - < "$TESTS_DIR/plugin_cost.py"

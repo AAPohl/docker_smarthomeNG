@@ -2,3 +2,10 @@
 #
 # Expected here: connection errors, because the external systems of the plugins don't exist in the test.
 # Errors while loading a plugin must not be listed here.
+
+# no MQTT broker
+ERROR +modules\.mqtt +Connection error: \[Errno 111\] Connection refused
+# no Homematic CCU
+ERROR +plugins\.homematic +Connection to ccu failed
+# no Modbus device
+ERROR +plugins\.modbus_tcp +could not connect to 127\.0\.0\.1:502,

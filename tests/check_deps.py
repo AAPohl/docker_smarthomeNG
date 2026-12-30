@@ -51,18 +51,30 @@ def check_shared_libraries():
 
 
 def top_level_modules(dist):
-    """importable top-level modules of a distribution"""
-    top_level = dist.read_text('top_level.txt')
-    if top_level:
-        names = set(top_level.split())
-    else:
-        names = set()
-        for file in dist.files or []:
-            if len(file.parts) == 1 and file.suffix in ('.py', '.so'):
-                names.add(file.name.split('.')[0])  # six.py, _foo.cpython-314-x86_64-linux-gnu.so
-            elif len(file.parts) == 2 and file.parts[1] == '__init__.py':
-                names.add(file.parts[0])
-    return {name for name in names if name.isidentifier() and name not in NO_MODULE}
+    """importable top-level modules of a distribution
+
+    Derived from the installed files (RECORD), because top_level.txt is often outdated
+    (e.g. pycares lists '_cares', which is installed as 'pycares._cares').
+    Namespace packages yield their first regular package, e.g. 'google.protobuf'.
+    """
+    if dist.files is None:
+        top_level = dist.read_text('top_level.txt') or ''
+        return {name for name in top_level.split() if name.isidentifier() and name not in NO_MODULE}
+
+    files = {file.as_posix() for file in dist.files}
+    names = set()
+    for file in dist.files:
+        parts = file.parts
+        if file.suffix not in ('.py', '.so') or parts[0] in NO_MODULE:
+            continue
+        if len(parts) == 1:
+            names.add(file.name.split('.')[0])  # six.py, _foo.cpython-314-x86_64-linux-gnu.so
+            continue
+        for depth in range(1, len(parts)):
+            if '/'.join(parts[:depth]) + '/__init__.py' in files:
+                names.add('.'.join(parts[:depth]))
+                break
+    return {name for name in names if all(part.isidentifier() for part in name.split('.'))}
 
 
 def try_import(module):
@@ -73,8 +85,33 @@ def try_import(module):
         return f'timeout after {IMPORT_TIMEOUT}s'
     if result.returncode == 0:
         return None
-    stderr = result.stderr.strip()
-    return stderr.splitlines()[-1] if stderr else f'exit code {result.returncode}'
+    return exception_line(result.stderr) or f'exit code {result.returncode}'
+
+
+def exception_line(stderr):
+    """first line of the exception message, which may span several lines (e.g. GitPython)"""
+    lines = stderr.strip().splitlines()
+    frames = [i for i, line in enumerate(lines) if line.startswith('  File ')]
+    for line in lines[frames[-1] + 1 if frames else 0:]:
+        if not line.startswith(' '):
+            return line
+    return lines[-1] if lines else ''
+
+
+def normalize(name):
+    return re.sub(r'[-_.]+', '-', name).lower()
+
+
+def required_by():
+    """distribution name -> names of the distributions requiring it"""
+    reverse = {}
+    for dist in importlib.metadata.distributions():
+        for requirement in dist.requires or []:
+            if 'extra ==' in requirement:
+                continue
+            name = re.match(r'[A-Za-z0-9._-]+', requirement).group()
+            reverse.setdefault(normalize(name), set()).add(dist.metadata['Name'])
+    return reverse
 
 
 def check_imports():
@@ -82,7 +119,7 @@ def check_imports():
     modules = {}  # module -> distribution
     for dist in importlib.metadata.distributions():
         for module in top_level_modules(dist):
-            modules.setdefault(module, f"{dist.metadata['Name']} {dist.version}")
+            modules.setdefault(module, dist)
     skipped = sorted(SKIP & modules.keys())
     to_import = sorted(modules.keys() - SKIP)
 
@@ -90,8 +127,11 @@ def check_imports():
         errors = dict(zip(to_import, pool.map(try_import, to_import)))
     failed = {module: error for module, error in errors.items() if error}
 
+    reverse = required_by()
     for module, error in failed.items():
-        print(f'FAILED {module} ({modules[module]}): {error}')
+        dist = modules[module]
+        users = ', '.join(sorted(reverse.get(normalize(dist.metadata['Name']), []))) or '-'
+        print(f"FAILED {module} ({dist.metadata['Name']} {dist.version}, required by: {users}): {error}")
     if skipped:
         print(f'skipped (tests/import-skip.txt): {", ".join(skipped)}')
     print(f'{len(to_import) - len(failed)} of {len(to_import)} modules imported')

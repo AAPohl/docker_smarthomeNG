@@ -12,6 +12,12 @@ import sys
 import sysconfig
 from pathlib import Path
 
+try:
+    from packaging.requirements import InvalidRequirement, Requirement
+except ImportError:
+    from pip._vendor.packaging.requirements import InvalidRequirement, Requirement
+
+SHNG = Path('/usr/local/smarthome')
 SKIP = set(sys.argv[1:])
 # top-level names some packages ship, but which are no importable part of the package
 NO_MODULE = {'test', 'tests', 'testing', 'doc', 'docs', 'example', 'examples', 'benchmarks', 'scripts', 'bin'}
@@ -27,6 +33,37 @@ def check_pip():
     result = subprocess.run([sys.executable, '-m', 'pip', 'check'], capture_output=True, text=True)
     print((result.stdout + result.stderr).strip())
     return result.returncode == 0
+
+
+def check_requirements():
+    """every requirement of core and plugins is installed in a matching version"""
+    section('requirements of core and plugins')
+    files = sorted([*SHNG.glob('lib/requirements.txt'), *SHNG.glob('modules/*/requirements.txt'),
+                    *SHNG.glob('plugins/*/requirements.txt')])
+    installed = {normalize(dist.metadata['Name']): dist.version for dist in importlib.metadata.distributions()}
+    problems = 0
+    for file in files:
+        for line in file.read_text(errors='replace').splitlines():
+            line = line.split('#')[0].strip()
+            if not line or line.startswith('-'):
+                continue
+            try:
+                requirement = Requirement(line)
+            except InvalidRequirement:
+                print(f'INVALID {file.relative_to(SHNG)}: {line}')
+                problems += 1
+                continue
+            if requirement.marker and not requirement.marker.evaluate({'extra': ''}):
+                continue
+            version = installed.get(normalize(requirement.name))
+            if version is None:
+                print(f'MISSING  {file.relative_to(SHNG)}: {line}')
+                problems += 1
+            elif not requirement.specifier.contains(version, prereleases=True):
+                print(f'VERSION  {file.relative_to(SHNG)}: {line} (installed {version})')
+                problems += 1
+    print(f'{len(files)} requirement files checked, {problems} problems')
+    return problems == 0
 
 
 def is_elf(path):
@@ -148,6 +185,7 @@ def main():
     print(f'Python {sys.version}')
     results = {
         'pip check': check_pip(),
+        'requirements': check_requirements(),
         'shared libraries': check_shared_libraries(),
         'imports': check_imports(),
     }

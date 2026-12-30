@@ -1,5 +1,12 @@
 # syntax=docker/dockerfile:1
 ### Dockerfile for SmartHomeNG with all plugins
+#
+# Stages:
+#   base          python image + locale
+#   source        SmartHomeNG core and plugins, without files not needed at runtime
+#   requirements  generates requirements/all.txt for core and plugins
+#   builder       builds and installs all requirements into /install
+#   runtime       final image: base + runtime libraries + /install + source
 
 ### Versions - change them here and only here ####################################
 # Debian release of the python image, fixed so apt package names don't change unnoticed
@@ -18,103 +25,81 @@ ARG PLGN_DEL="gpio githubplugin rcs1000n"
 # PLGN_CONFLICT: plugins stay in the image, but their Python requirements are not installed
 ARG PLGN_CONFLICT=""
 
-### select python base image ####################################################
-FROM python:${PYTHON_VERSION}-slim-${DEBIAN_RELEASE} AS python-base
+### base #########################################################################
+FROM python:${PYTHON_VERSION}-slim-${DEBIAN_RELEASE} AS base
 
 ENV LANG=C.UTF-8
 ENV LC_ALL=C.UTF-8
 
-### Build Stage 1 - clone smarthome NG from Git #################################
-FROM python-base AS stage1
-
-# install git
-RUN set -eux; apt-get update; apt-get install -y --no-install-recommends \
-    ca-certificates git; \
-  rm -rf /var/lib/apt/lists/*
+### source #######################################################################
+FROM base AS source
 
 ARG SHNG_VER_CORE SHNG_VER_PLGN PLGN_DEL
 
-# clone smarthomeNG from Git
+# ADD of a git repository needs no git in the image and leaves out the .git directory
+ADD https://github.com/smarthomeNG/smarthome.git#${SHNG_VER_CORE} /usr/local/smarthome
+ADD https://github.com/smarthomeNG/plugins.git#${SHNG_VER_PLGN} /usr/local/smarthome/plugins
+
 WORKDIR /usr/local/smarthome
 RUN set -eux; \
-# clone SmarthomeNG
-  git -c advice.detachedHead=false clone --single-branch --branch $SHNG_VER_CORE \
-    https://github.com/smarthomeNG/smarthome.git .; \
-  git -c advice.detachedHead=false clone --single-branch --branch $SHNG_VER_PLGN \
-    https://github.com/smarthomeNG/plugins.git plugins; \
-# remove git files - not usefull inside a container
-  find . -name ".git*" -print -exec rm -rf {} +; \
-  find . -name ".*" -type f -print -exec rm -rf {} +; \
-# remove unneccessary files - no need for doc, dev and so on inside a container
+  # git and CI files (.github, .gitignore, ...) and other dot files
+  find . -name ".git*" -prune -exec rm -rf {} +; \
+  find . -name ".*" -type f -delete; \
+  # development and documentation files
   rm -rf deprecated tests dev tools/* doc tox.ini setup.py; \
-  find . -name "*.md" -print -exec rm -rf {} +; \
-# remove plugins if they are not running - for example GPIO is RasPi specific
-  if [ "$PLGN_DEL" ]; then \
-    for i in $PLGN_DEL; do rm -rf plugins/$i; done; \
-  fi
+  find . -name "*.md" -type f -delete; \
+  for i in $PLGN_DEL; do rm -rf "plugins/$i"; done
 
-### Build Stage 2 - determine requirements for SmartHomeNG ######################
-FROM stage1 AS stage2
+### requirements #################################################################
+FROM source AS requirements
 
 ARG PLGN_CONFLICT
 
-RUN adduser --disabled-password --gecos "" smarthome && \
-    chown -R smarthome:smarthome /usr/local/smarthome
-
-USER smarthome
-ENV PATH="/home/smarthome/.local/bin:${PATH}"
-
-WORKDIR /usr/local/smarthome
-
+# same call as SmartHomeNG does at startup (lib/shpypi.py), without starting SmartHomeNG
 RUN set -eux; \
-  if [ "$PLGN_CONFLICT" ]; then \
-    for i in $PLGN_CONFLICT; do rm -rf plugins/$i; done; \
-  fi; \
-  python3 bin/smarthome.py \
-    --pip3_command /usr/local/bin/pip3 \
-    --stop
+  for i in $PLGN_CONFLICT; do rm -rf "plugins/$i"; done; \
+  python3 -c 'import os, bin.shngversion; from lib.shpypi import Shpypi; \
+Shpypi(base=os.getcwd(), version=bin.shngversion.get_shng_version()).req_files.create_requirementsfile("all")'; \
+  cat requirements/all.txt
 
-### Build Stage 3 - build requirements for SmartHomeNG ###########################
-FROM python-base AS stage3
+### builder ######################################################################
+FROM base AS builder
 
-COPY --from=stage2 /usr/local/smarthome/requirements/all.txt /requirements.txt
-
-# Workaround for rrdtool
+# headers and tools for requirements without prebuilt wheels
 RUN set -eux; \
-    echo "=== Vor dem Patch ==="; \
-    grep -i rrd /requirements.txt || true; \
-    sed -i 's/^rrdtool.*/rrdtool-bindings/' /requirements.txt; \
-    echo "=== Nach dem Patch ==="; \
-    grep -i rrd /requirements.txt || true
-
-# install/update/build requirements
-RUN set -eux; \
-  apt-get update; apt-get install -y --no-install-recommends \
+  apt-get update; \
+  apt-get install -y --no-install-recommends \
     build-essential \
     libglib2.0-dev \
     librrd-dev \
+    libudev-dev \
     libxml2-dev \
     libxslt1-dev \
-    zlib1g-dev \
-    libudev-dev \
-    pkg-config; \
-  rm -rf /var/lib/apt/lists/*; \
-  # install python requirements
-  # setuptools: imported by miflora at runtime, python images >= 3.12 no longer ship it
-  python -m pip install --no-cache-dir -r /requirements.txt setuptools
+    pkg-config \
+    zlib1g-dev; \
+  rm -rf /var/lib/apt/lists/*
 
-### Final Stage ##################################################################
-FROM python-base
+COPY --from=requirements /usr/local/smarthome/requirements/all.txt /tmp/requirements.txt
 
-# copy files into place
-COPY --from=stage1 /usr/local/smarthome /usr/local/smarthome
-COPY --from=stage3 /usr/local/lib /usr/local/lib
-
+# --prefix=/install: the runtime stage copies only the installed packages, not python itself
+# setuptools: imported by miflora at runtime, python images >= 3.12 no longer ship it
+# strip: remove debug symbols of packages built from source (prebuilt wheels contain none)
 RUN set -eux; \
-# add user smarthome:smarthome respectively 1000:1000
+  python -m pip install --no-cache-dir --prefix=/install -r /tmp/requirements.txt setuptools; \
+  find /install -type f -name "*.so*" -exec sh -c ' \
+    for f; do \
+      if readelf -S "$f" 2>/dev/null | grep -q "\.debug_info"; then echo "strip $f"; strip --strip-debug "$f"; fi; \
+    done' sh {} +
+
+### runtime ######################################################################
+FROM base AS runtime
+
+# runtime tools and libraries, before the application layers so they stay cached on updates
+RUN set -eux; \
+  # add user smarthome:smarthome respectively 1000:1000
   adduser --disabled-password --gecos "" smarthome; \
-# install needed tools
-  apt-get update; apt-get install -y --no-install-recommends \
+  apt-get update; \
+  apt-get install -y --no-install-recommends \
     gosu \
     procps \
     unzip \
@@ -123,7 +108,12 @@ RUN set -eux; \
     librrd8t64 \
     libxml2 \
     libxslt1.1; \
-  rm -rf /var/lib/apt/lists/*; \
+  rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /install /usr/local
+COPY --from=source /usr/local/smarthome /usr/local/smarthome
+
+RUN set -eux; \
 # prepare volumes
   PATH_SHNG="/usr/local/smarthome"; \
   PATH_CONF="/mnt/conf"; \
@@ -160,7 +150,7 @@ RUN set -eux; \
 # prepare smartvisu
   mkdir -p $PATH_HTML /var/www; \
   ln -vsf $PATH_HTML /var/www/html;
-  
+
 # expose ports for cli, websocket, admin interface
 EXPOSE 2323 2424 8383
 
